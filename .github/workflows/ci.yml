@@ -1,0 +1,166 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+env:
+  GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2g -Dorg.gradle.daemon=false"
+
+jobs:
+  # Android build & test
+  android:
+    name: Android Build & Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+          cache: gradle
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.5'
+
+      - name: Cache Android SDK
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.android/build-cache
+            /opt/hostedtoolcache/Android/Sdk
+          key: android-sdk-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: |
+            android-sdk-${{ runner.os }}-
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x android/gradlew
+
+      - name: Run Android Lint
+        run: ./gradlew :app:lintDebug
+        working-directory: ./android
+
+      - name: Run Android Unit Tests
+        run: ./gradlew :app:testDebugUnitTest
+        working-directory: ./android
+
+      - name: Assemble Debug APK
+        run: ./gradlew :app:assembleDebug
+        working-directory: ./android
+
+      - name: Upload APK artifact
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+
+  # Backend (Supabase/Deno) tests
+  backend:
+    name: Backend Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Deno
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v1.45.5
+
+      - name: Cache Deno deps
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/deno
+          key: deno-${{ runner.os }}-${{ hashFiles('backend/supabase/deno.lock') }}
+          restore-keys: deno-${{ runner.os }}-
+
+      - name: Run solve tests
+        run: deno test --allow-net --allow-env functions/solve/pressure_head_test.ts
+        working-directory: ./backend/supabase
+
+      - name: Run tables tests
+        run: deno test --allow-net --allow-env functions/tables/tables_test.ts
+        working-directory: ./backend/supabase
+
+      - name: Run units tests
+        run: deno test --allow-net --allow-env functions/_shared/units_test.ts
+        working-directory: ./backend/supabase
+
+  # Documentation & contract consistency
+  docs:
+    name: Docs & Contract Check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check required docs exist
+        run: |
+          REQUIRED_DOCS=("AGENT.md" "ARCHITECTURE.md" "SCHEMA.md" "API-CONTRACTS.md" "WORKFLOWS.md" "handoff.md")
+          for doc in "${REQUIRED_DOCS[@]}"; do
+            if [[ ! -f "$doc" ]]; then
+              echo "::error::Missing required document: $doc"
+              exit 1
+            fi
+          done
+          echo "All required documents present."
+
+      - name: Check API contracts sync (basic)
+        run: |
+          # Verify pressure_head module exists in both contracts and implementation
+          if ! grep -q "pressure_head" API-CONTRACTS.md; then
+            echo "::error::pressure_head not found in API-CONTRACTS.md"
+            exit 1
+          fi
+          if ! grep -q "pressure_head" backend/supabase/functions/solve/pressure_head.ts; then
+            echo "::error::pressure_head not implemented in backend"
+            exit 1
+          fi
+          echo "Contract sync check passed."
+
+  # Security audit
+  security:
+    name: Security Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Check for secrets in staged files
+        uses: trufflesecurity/trufflehog@v3
+        with:
+          path: ./
+          base: main
+          head: HEAD
+          extra_args: --only-verified
+
+  # Overall status
+  status:
+    name: CI Status
+    runs-on: ubuntu-latest
+    needs: [android, backend, docs, security]
+    if: always()
+    steps:
+      - name: Check all jobs passed
+        run: |
+          if [[ "${{ needs.android.result }}" != "success" ]] || \
+             [[ "${{ needs.backend.result }}" != "success" ]] || \
+             [[ "${{ needs.docs.result }}" != "success" ]] || \
+             [[ "${{ needs.security.result }}" != "success" ]]; then
+            echo "::error::One or more CI jobs failed"
+            exit 1
+          fi
+          echo "All CI checks passed ✓"

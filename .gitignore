@@ -1,0 +1,74 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Build outputs
+dist/
+build/
+.next/
+out/
+*.apk
+*.aab
+
+# Android
+android/app/build/
+android/.gradle/
+android/local.properties
+android/*.jks
+android/*.keystore
+android/captures/
+android/*.apk
+android/*.aab
+android/app/build/outputs/
+android/app/build/intermediates/
+
+# Gradle
+.gradle/
+gradle/wrapper/gradle-wrapper.jar
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Environment
+.env
+.env.local
+.env.*.local
+*.env
+
+# Logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Test coverage
+coverage/
+.nyc_output/
+
+# Supabase
+.supabase/
+supabase/.temp/
+
+# Deno
+deno.lock
+.cache/
+
+# KOS
+KOS Command Center/
+
+# Misc
+*.pem
+*.key
+*.crt
+*.cert
+*.p12
+*.pfx
