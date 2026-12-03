@@ -5,8 +5,8 @@ import {
   getCanonicalSiUnit,
   isSupportedUnit,
   toCanonicalSi,
-  type UnitDimension,
   UnitConversionError,
+  type UnitDimension,
 } from "../_shared/units.ts";
 
 export const STANDARD_GRAVITY_M_S2 = 9.80665;
@@ -259,7 +259,8 @@ export async function solvePressureHead(
       injectedTrace = {
         table_slug: "fluid_densities",
         record_id: record.id,
-        label: `${record.fluid_name} (${record.condition_label}: ${record.density_kg_m3} kg/m³)`,
+        label:
+          `${record.fluid_name} (${record.condition_label}: ${record.density_kg_m3} kg/m³)`,
         source_standard: record.source_standard,
       };
     }
@@ -319,7 +320,11 @@ export async function solvePressureHead(
     : req.target_variable === "h"
     ? hSi!
     : rhoSi!;
-  const outValue = convertFromSiOrThrow(targetDim, targetSiValue, req.output_unit);
+  const outValue = convertFromSiOrThrow(
+    targetDim,
+    targetSiValue,
+    req.output_unit,
+  );
   const altUnit = getAlternateDisplayUnit(targetDim, req.output_unit);
   const altValue = convertFromSiOrThrow(targetDim, targetSiValue, altUnit);
 

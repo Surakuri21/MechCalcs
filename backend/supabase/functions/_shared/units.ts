@@ -28,7 +28,10 @@ interface LinearFactorTable {
   defaultImperialAlt: string;
 }
 
-const LINEAR_DIMENSIONS: Record<Exclude<UnitDimension, "temperature">, LinearFactorTable> = {
+const LINEAR_DIMENSIONS: Record<
+  Exclude<UnitDimension, "temperature">,
+  LinearFactorTable
+> = {
   pressure: {
     canonicalUnit: "Pa",
     factorsToSi: {
@@ -191,7 +194,10 @@ export function getCanonicalSiUnit(dimension: UnitDimension): string {
   return LINEAR_DIMENSIONS[dimension].canonicalUnit;
 }
 
-export function isSupportedUnit(dimension: UnitDimension, unit: string): boolean {
+export function isSupportedUnit(
+  dimension: UnitDimension,
+  unit: string,
+): boolean {
   if (dimension === "temperature") return TEMPERATURE_UNITS.has(unit);
   return Object.prototype.hasOwnProperty.call(
     LINEAR_DIMENSIONS[dimension].factorsToSi,
@@ -205,7 +211,9 @@ export function toCanonicalSi(
   unit: string,
 ): number {
   if (!Number.isFinite(value)) {
-    throw new UnitConversionError(`Non-finite numeric value for unit '${unit}'.`);
+    throw new UnitConversionError(
+      `Non-finite numeric value for unit '${unit}'.`,
+    );
   }
   if (dimension === "temperature") {
     switch (unit) {

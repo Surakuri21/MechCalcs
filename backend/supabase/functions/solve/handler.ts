@@ -45,7 +45,9 @@ export function createSupabaseReferenceLookup(
   supabase: SupabaseClient,
 ): ReferenceLookup {
   return {
-    async fetchFluidDensityById(recordId: string): Promise<FluidDensityRecord | null> {
+    async fetchFluidDensityById(
+      recordId: string,
+    ): Promise<FluidDensityRecord | null> {
       const { data, error } = await supabase
         .from("fluid_densities")
         .select("*")
@@ -77,7 +79,11 @@ export function createSolveHandler(deps: SolveHandlerDeps) {
     }
     if (req.method !== "POST") {
       return errorResponse(
-        new EngiCalcHttpError(400, "INVALID_PAYLOAD", "Only POST is supported on /v1/solve."),
+        new EngiCalcHttpError(
+          400,
+          "INVALID_PAYLOAD",
+          "Only POST is supported on /v1/solve.",
+        ),
       );
     }
 
@@ -85,7 +91,11 @@ export function createSolveHandler(deps: SolveHandlerDeps) {
       const auth = await deps.authenticate(req);
       if (!auth) {
         return errorResponse(
-          new EngiCalcHttpError(401, "UNAUTHORIZED", "Missing or invalid Supabase JWT."),
+          new EngiCalcHttpError(
+            401,
+            "UNAUTHORIZED",
+            "Missing or invalid Supabase JWT.",
+          ),
         );
       }
 
@@ -94,7 +104,11 @@ export function createSolveHandler(deps: SolveHandlerDeps) {
         rawBody = await req.json();
       } catch {
         return errorResponse(
-          new EngiCalcHttpError(400, "INVALID_PAYLOAD", "Malformed JSON request body."),
+          new EngiCalcHttpError(
+            400,
+            "INVALID_PAYLOAD",
+            "Malformed JSON request body.",
+          ),
         );
       }
 
@@ -104,7 +118,8 @@ export function createSolveHandler(deps: SolveHandlerDeps) {
           new EngiCalcHttpError(
             400,
             "INVALID_PAYLOAD",
-            parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; "),
+            parsed.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`)
+              .join("; "),
           ),
         );
       }
@@ -120,7 +135,9 @@ export function createSolveHandler(deps: SolveHandlerDeps) {
         );
       }
 
-      if (body.sub_formula !== "unit_scale" && body.sub_formula !== "static_head") {
+      if (
+        body.sub_formula !== "unit_scale" && body.sub_formula !== "static_head"
+      ) {
         return errorResponse(
           new EngiCalcHttpError(
             400,
@@ -147,8 +164,12 @@ export function createSolveHandler(deps: SolveHandlerDeps) {
       if (err instanceof EngiCalcHttpError) {
         return errorResponse(err);
       }
-      const message = err instanceof Error ? err.message : "Unexpected server error.";
-      return errorResponse(new EngiCalcHttpError(500, "INVALID_PAYLOAD", message));
+      const message = err instanceof Error
+        ? err.message
+        : "Unexpected server error.";
+      return errorResponse(
+        new EngiCalcHttpError(500, "INVALID_PAYLOAD", message),
+      );
     }
   };
 }

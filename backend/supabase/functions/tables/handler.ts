@@ -52,7 +52,10 @@ export interface TablesHandlerDeps {
   ) => Promise<{ userId: string; repo: TableRepository } | null>;
 }
 
-const ORDER_BY_MAP: Record<ValidTableSlug, { column: string; ascending: boolean }> = {
+const ORDER_BY_MAP: Record<
+  ValidTableSlug,
+  { column: string; ascending: boolean }
+> = {
   fluid_densities: { column: "fluid_name", ascending: true },
   asme_pipe_schedules: { column: "nps_inches", ascending: true },
   saturated_steam_pt: { column: "temp_c", ascending: true },
@@ -146,10 +149,18 @@ function convertRowToImperial(
       const area = num("internal_area_m2");
       return {
         ...row,
-        outer_diameter_in: od !== null ? fromCanonicalSi("length", od * 0.001, "in") : null,
-        wall_thickness_in: wt !== null ? fromCanonicalSi("length", wt * 0.001, "in") : null,
-        inner_diameter_in: id !== null ? fromCanonicalSi("length", id * 0.001, "in") : null,
-        internal_area_ft2: area !== null ? fromCanonicalSi("area", area, "ft^2") : null,
+        outer_diameter_in: od !== null
+          ? fromCanonicalSi("length", od * 0.001, "in")
+          : null,
+        wall_thickness_in: wt !== null
+          ? fromCanonicalSi("length", wt * 0.001, "in")
+          : null,
+        inner_diameter_in: id !== null
+          ? fromCanonicalSi("length", id * 0.001, "in")
+          : null,
+        internal_area_ft2: area !== null
+          ? fromCanonicalSi("area", area, "ft^2")
+          : null,
       };
     }
     case "saturated_steam_pt":
@@ -158,7 +169,9 @@ function convertRowToImperial(
       const pressKpa = num("pressure_kpa");
       return {
         ...row,
-        temp_f: tempC !== null ? fromCanonicalSi("temperature", tempC + 273.15, "F") : null,
+        temp_f: tempC !== null
+          ? fromCanonicalSi("temperature", tempC + 273.15, "F")
+          : null,
         pressure_psi: pressKpa !== null
           ? fromCanonicalSi("pressure", pressKpa * 1000, "psi")
           : null,
@@ -169,8 +182,12 @@ function convertRowToImperial(
       const maxMm = num("tolerance_max_mm");
       return {
         ...row,
-        tolerance_min_in: minMm !== null ? fromCanonicalSi("length", minMm * 0.001, "in") : null,
-        tolerance_max_in: maxMm !== null ? fromCanonicalSi("length", maxMm * 0.001, "in") : null,
+        tolerance_min_in: minMm !== null
+          ? fromCanonicalSi("length", minMm * 0.001, "in")
+          : null,
+        tolerance_max_in: maxMm !== null
+          ? fromCanonicalSi("length", maxMm * 0.001, "in")
+          : null,
       };
     }
     case "material_yield_strengths": {
@@ -179,9 +196,15 @@ function convertRowToImperial(
       const mod = num("elastic_modulus_gpa");
       return {
         ...row,
-        yield_strength_ksi: ys !== null ? fromCanonicalSi("stress", ys * 1e6, "ksi") : null,
-        ultimate_tensile_ksi: uts !== null ? fromCanonicalSi("stress", uts * 1e6, "ksi") : null,
-        elastic_modulus_ksi: mod !== null ? fromCanonicalSi("stress", mod * 1e9, "ksi") : null,
+        yield_strength_ksi: ys !== null
+          ? fromCanonicalSi("stress", ys * 1e6, "ksi")
+          : null,
+        ultimate_tensile_ksi: uts !== null
+          ? fromCanonicalSi("stress", uts * 1e6, "ksi")
+          : null,
+        elastic_modulus_ksi: mod !== null
+          ? fromCanonicalSi("stress", mod * 1e9, "ksi")
+          : null,
       };
     }
     case "fastener_torques": {
@@ -190,9 +213,15 @@ function convertRowToImperial(
       const proof = num("proof_load_kn");
       return {
         ...row,
-        dry_torque_lb_ft: dry !== null ? fromCanonicalSi("torque", dry, "lb·ft") : null,
-        lubricated_torque_lb_ft: lub !== null ? fromCanonicalSi("torque", lub, "lb·ft") : null,
-        proof_load_lbf: proof !== null ? fromCanonicalSi("force", proof * 1000, "lbf") : null,
+        dry_torque_lb_ft: dry !== null
+          ? fromCanonicalSi("torque", dry, "lb·ft")
+          : null,
+        lubricated_torque_lb_ft: lub !== null
+          ? fromCanonicalSi("torque", lub, "lb·ft")
+          : null,
+        proof_load_lbf: proof !== null
+          ? fromCanonicalSi("force", proof * 1000, "lbf")
+          : null,
       };
     }
     case "duct_friction": {
@@ -207,7 +236,9 @@ function convertRowToImperial(
         airflow_cfm: flow !== null
           ? fromCanonicalSi("volumetric_flow", flow * 0.001, "CFM")
           : null,
-        velocity_ft_s: vel !== null ? fromCanonicalSi("velocity", vel, "ft/s") : null,
+        velocity_ft_s: vel !== null
+          ? fromCanonicalSi("velocity", vel, "ft/s")
+          : null,
       };
     }
   }
@@ -234,7 +265,11 @@ export function createTablesHandler(deps: TablesHandlerDeps) {
     }
     if (req.method !== "GET") {
       return errorResponse(
-        new EngiCalcHttpError(400, "INVALID_PAYLOAD", "Only GET is supported on /v1/tables."),
+        new EngiCalcHttpError(
+          400,
+          "INVALID_PAYLOAD",
+          "Only GET is supported on /v1/tables.",
+        ),
       );
     }
 
@@ -242,7 +277,11 @@ export function createTablesHandler(deps: TablesHandlerDeps) {
       const auth = await deps.authenticate(req);
       if (!auth) {
         return errorResponse(
-          new EngiCalcHttpError(401, "UNAUTHORIZED", "Missing or invalid Supabase JWT."),
+          new EngiCalcHttpError(
+            401,
+            "UNAUTHORIZED",
+            "Missing or invalid Supabase JWT.",
+          ),
         );
       }
 
@@ -274,7 +313,8 @@ export function createTablesHandler(deps: TablesHandlerDeps) {
       }
 
       const slug = subpath as ValidTableSlug;
-      const unitSystem = (url.searchParams.get("unit_system") ?? "si").toLowerCase();
+      const unitSystem = (url.searchParams.get("unit_system") ?? "si")
+        .toLowerCase();
       if (unitSystem !== "si" && unitSystem !== "imperial") {
         return errorResponse(
           new EngiCalcHttpError(
@@ -305,8 +345,12 @@ export function createTablesHandler(deps: TablesHandlerDeps) {
       if (err instanceof EngiCalcHttpError) {
         return errorResponse(err);
       }
-      const message = err instanceof Error ? err.message : "Unexpected server error.";
-      return errorResponse(new EngiCalcHttpError(500, "INVALID_PAYLOAD", message));
+      const message = err instanceof Error
+        ? err.message
+        : "Unexpected server error.";
+      return errorResponse(
+        new EngiCalcHttpError(500, "INVALID_PAYLOAD", message),
+      );
     }
   };
 }
