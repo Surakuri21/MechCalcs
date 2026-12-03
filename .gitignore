@@ -72,3 +72,9 @@ KOS Command Center/
 *.cert
 *.p12
 *.pfx
+
+# Supabase CLI artifacts and accidental duplicate project dirs
+# (canonical project tree is backend/supabase)
+/supabase/
+/backend/supabase/supabase/
+**/supabase/.temp/

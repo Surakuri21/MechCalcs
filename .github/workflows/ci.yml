@@ -1,10 +1,20 @@
 name: CI
 
 on:
-  pull_request:
-    branches: [main]
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# Least privilege: jobs only read the repository.
+permissions:
+  contents: read
+
+# Superseded runs on the same ref are cancelled to save runner minutes.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 env:
   GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx2g -Dorg.gradle.daemon=false"
@@ -12,9 +22,9 @@ env:
 jobs:
   # Android build & test
   android:
-    name: Android Build & Test
+    name: Android - lint, unit tests, assemble
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -22,24 +32,17 @@ jobs:
       - name: Setup JDK 17
         uses: actions/setup-java@v4
         with:
-          distribution: 'temurin'
-          java-version: '17'
-          cache: gradle
+          distribution: temurin
+          java-version: "17"
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.5'
 
-      - name: Cache Android SDK
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.android/build-cache
-            /opt/hostedtoolcache/Android/Sdk
-          key: android-sdk-${{ runner.os }}-${{ hashFiles('android/gradle/wrapper/gradle-wrapper.properties') }}
-          restore-keys: |
-            android-sdk-${{ runner.os }}-
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install required Android SDK packages
+        run: sdkmanager "platforms;android-36" "build-tools;36.0.0"
 
       - name: Grant execute permission for gradlew
         run: chmod +x android/gradlew
@@ -56,19 +59,43 @@ jobs:
         run: ./gradlew :app:assembleDebug
         working-directory: ./android
 
-      - name: Upload APK artifact
+      - name: Upload unit test report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-unit-test-report
+          path: |
+            android/app/build/reports/tests/testDebugUnitTest/
+            android/app/build/test-results/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload lint report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-lint-report
+          path: android/app/build/reports/lint-results-debug.html
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload debug APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
           name: app-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
           retention-days: 7
 
   # Backend (Supabase/Deno) tests
   backend:
-    name: Backend Tests
+    name: Backend - lint, format, type check, Deno tests
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ./backend/supabase/functions
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -76,26 +103,27 @@ jobs:
       - name: Setup Deno
         uses: denoland/setup-deno@v2
         with:
-          deno-version: v1.45.5
+          deno-version: v2.x
 
-      - name: Cache Deno deps
+      - name: Cache Deno dependencies
         uses: actions/cache@v4
         with:
           path: ~/.cache/deno
-          key: deno-${{ runner.os }}-${{ hashFiles('backend/supabase/deno.lock') }}
-          restore-keys: deno-${{ runner.os }}-
+          key: deno-${{ runner.os }}-${{ hashFiles('backend/supabase/functions/deno.json') }}
+          restore-keys: |
+            deno-${{ runner.os }}-
 
-      - name: Run solve tests
-        run: deno test --allow-net --allow-env functions/solve/pressure_head_test.ts
-        working-directory: ./backend/supabase
+      - name: Deno lint
+        run: deno lint
 
-      - name: Run tables tests
-        run: deno test --allow-net --allow-env functions/tables/tables_test.ts
-        working-directory: ./backend/supabase
+      - name: Deno format check
+        run: deno fmt --check
 
-      - name: Run units tests
-        run: deno test --allow-net --allow-env functions/_shared/units_test.ts
-        working-directory: ./backend/supabase
+      - name: Deno type check
+        run: deno check $(find . -name "*.ts" -not -name "*_test.ts")
+
+      - name: Deno tests
+        run: deno test --allow-env --allow-net
 
   # Documentation & contract consistency
   docs:
@@ -117,35 +145,54 @@ jobs:
           done
           echo "All required documents present."
 
-      - name: Check API contracts sync (basic)
+      - name: Check API contracts stay in sync with implementations
         run: |
-          # Verify pressure_head module exists in both contracts and implementation
-          if ! grep -q "pressure_head" API-CONTRACTS.md; then
-            echo "::error::pressure_head not found in API-CONTRACTS.md"
-            exit 1
-          fi
+          fail=0
+          for module in solve interpolate tables; do
+            if ! grep -q "$module" API-CONTRACTS.md; then
+              echo "::error::'$module' missing from API-CONTRACTS.md"
+              fail=1
+            fi
+            if [ ! -f "backend/supabase/functions/$module/index.ts" ]; then
+              echo "::error::Edge function '$module' has no index.ts entry point"
+              fail=1
+            fi
+          done
           if ! grep -q "pressure_head" backend/supabase/functions/solve/pressure_head.ts; then
             echo "::error::pressure_head not implemented in backend"
-            exit 1
+            fail=1
           fi
-          echo "Contract sync check passed."
+          exit $fail
 
   # Security audit
   security:
-    name: Security Audit
+    name: Security - secret scan
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
-      - name: Check for secrets in staged files
+      - name: Scan for verified secrets
         uses: trufflesecurity/trufflehog@v3
         with:
           path: ./
-          base: main
+          base: ${{ github.event.repository.default_branch }}
           head: HEAD
           extra_args: --only-verified
+
+      - name: Guard against committed local.properties or keystores
+        run: |
+          fail=0
+          for pattern in "android/local.properties" "*.jks" "*.keystore" ".env"; do
+            if git ls-files --error-unmatch $pattern >/dev/null 2>&1; then
+              echo "::error::Sensitive file is tracked by git: $pattern"
+              fail=1
+            fi
+          done
+          exit $fail
 
   # Overall status
   status:
