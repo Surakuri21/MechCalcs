@@ -137,3 +137,53 @@ data class SupabaseAuthSessionDto(
     @SerialName("expires_in") val expiresIn: Long = 3600,
     val user: SupabaseUserDto? = null,
 )
+
+@Serializable
+data class InterpolateRequestDto(
+    @SerialName("table_slug") val tableSlug: String,
+    @SerialName("refrigerant_code") val refrigerantCode: String? = null,
+    @SerialName("known_axis") val knownAxis: String,
+    @SerialName("input_value") val inputValue: Double,
+    @SerialName("input_unit") val inputUnit: String,
+    @SerialName("output_unit") val outputUnit: String,
+)
+
+@Serializable
+data class InterpolateResultDto(
+    @SerialName("target_axis") val targetAxis: String,
+    val value: Double,
+    val unit: String,
+    @SerialName("canonical_si") val canonicalSi: QuantityUnitDto,
+)
+
+@Serializable
+data class InterpolationBoundingRowDto(
+    @SerialName("temp_c") val tempC: Double,
+    @SerialName("pressure_kpa") val pressureKpa: Double,
+)
+
+@Serializable
+data class InterpolationBoundingRowsDto(
+    val lower: InterpolationBoundingRowDto,
+    val upper: InterpolationBoundingRowDto,
+)
+
+@Serializable
+data class InterpolationBoundsMetadataDto(
+    @SerialName("min_temp_c") val minTempC: Double? = null,
+    @SerialName("max_temp_c") val maxTempC: Double? = null,
+    @SerialName("min_pressure_kpa") val minPressureKpa: Double? = null,
+    @SerialName("max_pressure_kpa") val maxPressureKpa: Double? = null,
+    @SerialName("source_standard") val sourceStandard: String,
+)
+
+@Serializable
+data class InterpolateResponseDto(
+    val status: String,
+    @SerialName("table_slug") val tableSlug: String,
+    @SerialName("interpolation_method") val interpolationMethod: String,
+    @SerialName("is_exact_table_hit") val isExactTableHit: Boolean,
+    val result: InterpolateResultDto,
+    @SerialName("bounding_rows") val boundingRows: InterpolationBoundingRowsDto,
+    @SerialName("bounds_metadata") val boundsMetadata: InterpolationBoundsMetadataDto,
+)

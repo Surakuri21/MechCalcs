@@ -16,12 +16,24 @@ data class PersistedSession(
     val userEmail: String?,
 )
 
-class SessionStore(private val context: Context) {
+/**
+ * Persistence port for the Supabase session. [SessionStore] is the DataStore-backed
+ * production adapter; tests substitute an in-memory implementation so repository
+ * logic can be verified without an Android DataStore.
+ */
+interface SessionStorage {
+    val sessionFlow: Flow<PersistedSession?>
+    suspend fun getCurrentSession(): PersistedSession?
+    suspend fun saveSession(accessToken: String, refreshToken: String, userEmail: String?)
+    suspend fun clearSession()
+}
+
+class SessionStore(private val context: Context) : SessionStorage {
     private val keyAccessToken = stringPreferencesKey("access_token")
     private val keyRefreshToken = stringPreferencesKey("refresh_token")
     private val keyUserEmail = stringPreferencesKey("user_email")
 
-    val sessionFlow: Flow<PersistedSession?> = context.sessionDataStore.data.map { prefs ->
+    override val sessionFlow: Flow<PersistedSession?> = context.sessionDataStore.data.map { prefs ->
         val access = prefs[keyAccessToken]
         val refresh = prefs[keyRefreshToken]
         if (access.isNullOrBlank() || refresh.isNullOrBlank()) {
@@ -35,9 +47,9 @@ class SessionStore(private val context: Context) {
         }
     }
 
-    suspend fun getCurrentSession(): PersistedSession? = sessionFlow.first()
+    override suspend fun getCurrentSession(): PersistedSession? = sessionFlow.first()
 
-    suspend fun saveSession(accessToken: String, refreshToken: String, userEmail: String?) {
+    override suspend fun saveSession(accessToken: String, refreshToken: String, userEmail: String?) {
         context.sessionDataStore.edit { prefs ->
             prefs[keyAccessToken] = accessToken
             prefs[keyRefreshToken] = refreshToken
@@ -49,7 +61,7 @@ class SessionStore(private val context: Context) {
         }
     }
 
-    suspend fun clearSession() {
+    override suspend fun clearSession() {
         context.sessionDataStore.edit { it.clear() }
     }
 }

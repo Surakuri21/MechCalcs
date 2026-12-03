@@ -3,38 +3,47 @@ import { createSolveHandler, type ReferenceLookup } from "./handler.ts";
 
 const WATER_20C_ID = "11111111-1111-4111-8111-111111111111";
 
-function assertWithinTolerance(actual: number, expected: number, toleranceFraction = 0.0001) {
+function assertWithinTolerance(
+  actual: number,
+  expected: number,
+  toleranceFraction = 0.0001,
+) {
   const relError = Math.abs(actual - expected) / Math.abs(expected);
   assertEquals(
     relError <= toleranceFraction,
     true,
-    `Expected ${actual} to be within ±${toleranceFraction * 100}% of ${expected} (relError=${relError})`,
+    `Expected ${actual} to be within ±${
+      toleranceFraction * 100
+    }% of ${expected} (relError=${relError})`,
   );
 }
 
 const mockLookup: ReferenceLookup = {
-  async fetchFluidDensityById(recordId: string) {
-    if (recordId !== WATER_20C_ID) return null;
-    return {
+  fetchFluidDensityById(recordId: string) {
+    if (recordId !== WATER_20C_ID) return Promise.resolve(null);
+    return Promise.resolve({
       id: WATER_20C_ID,
       fluid_name: "Water (Fresh)",
       condition_label: "Liquid at 20°C, 1 atm",
       density_kg_m3: 998.2,
       specific_gravity: 0.9982,
       source_standard: "ASHRAE Fundamentals",
-    };
+    });
   },
 };
 
-const authOk = async (_req: Request) => ({
-  userId: "user-123",
-  lookup: mockLookup,
-});
+const authOk = (_req: Request) =>
+  Promise.resolve({
+    userId: "user-123",
+    lookup: mockLookup,
+  });
 
-const authFail = async (_req: Request) => null;
+const authFail = (_req: Request) => Promise.resolve(null);
 
 function makePost(path: string, payload: unknown, withAuth = true): Request {
-  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
   if (withAuth) headers["Authorization"] = "Bearer valid-jwt";
   return new Request(`https://example.supabase.co${path}`, {
     method: "POST",
@@ -89,7 +98,10 @@ Deno.test("solve pressure_head static_head: solves P using injected fluid_densit
   assertEquals(body.result.alternate_display.unit, "psi");
   assertWithinTolerance(body.result.alternate_display.value, 14.19774);
   assertEquals(body.audit_trace.injected_reference.record_id, WATER_20C_ID);
-  assertEquals(body.audit_trace.injected_reference.source_standard, "ASHRAE Fundamentals");
+  assertEquals(
+    body.audit_trace.injected_reference.source_standard,
+    "ASHRAE Fundamentals",
+  );
 });
 
 Deno.test("solve pressure_head static_head: solves P with mixed Imperial inputs (lb/ft^3, ft -> psi)", async () => {

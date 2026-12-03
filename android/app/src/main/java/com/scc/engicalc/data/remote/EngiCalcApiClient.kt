@@ -2,7 +2,9 @@ package com.scc.engicalc.data.remote
 
 import com.scc.engicalc.BuildConfig
 import io.ktor.client.HttpClient
+import io.ktor.client.HttpClientConfig
 import io.ktor.client.call.body
+import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.get
@@ -28,6 +30,7 @@ class EngiCalcApiException(
 class EngiCalcApiClient(
     private val baseUrl: String = BuildConfig.SUPABASE_URL.trimEnd('/'),
     private val anonKey: String = BuildConfig.SUPABASE_ANON_KEY,
+    engine: HttpClientEngine? = null,
 ) {
     val json: Json = Json {
         ignoreUnknownKeys = true
@@ -35,10 +38,13 @@ class EngiCalcApiClient(
         explicitNulls = false
     }
 
-    private val client = HttpClient(OkHttp) {
-        install(ContentNegotiation) {
-            json(json)
+    private val client: HttpClient = run {
+        val config: HttpClientConfig<*>.() -> Unit = {
+            install(ContentNegotiation) {
+                json(this@EngiCalcApiClient.json)
+            }
         }
+        if (engine != null) HttpClient(engine, config) else HttpClient(OkHttp, config)
     }
 
     private fun requireConfigured() {
@@ -102,6 +108,20 @@ class EngiCalcApiClient(
     ): SolveResponseDto {
         requireConfigured()
         val response = client.post("$baseUrl/functions/v1/solve") {
+            header("apikey", anonKey)
+            header(HttpHeaders.Authorization, "Bearer $accessToken")
+            contentType(ContentType.Application.Json)
+            setBody(request)
+        }
+        return parseOrThrow(response)
+    }
+
+    suspend fun interpolate(
+        accessToken: String,
+        request: InterpolateRequestDto,
+    ): InterpolateResponseDto {
+        requireConfigured()
+        val response = client.post("$baseUrl/functions/v1/interpolate") {
             header("apikey", anonKey)
             header(HttpHeaders.Authorization, "Bearer $accessToken")
             contentType(ContentType.Application.Json)

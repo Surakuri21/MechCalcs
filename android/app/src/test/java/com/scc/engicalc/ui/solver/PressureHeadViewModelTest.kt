@@ -11,8 +11,10 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -40,6 +42,20 @@ class PressureHeadViewModelTest {
         Dispatchers.resetMain()
     }
 
+    /**
+     * `uiState` is built with `stateIn(..., SharingStarted.WhileSubscribed(...))`.
+     * WhileSubscribed never starts the upstream `combine` until an active subscriber
+     * exists, so `uiState.value` stays frozen at the construction-time initial value
+     * unless something is collecting. Collect on an UnconfinedTestDispatcher to
+     * subscribe eagerly; the job lives in the test's backgroundScope so runTest
+     * cancels it automatically at the end of each test.
+     */
+    private fun TestScope.observeUiState(vm: PressureHeadViewModel) {
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.uiState.collect { /* keep the WhileSubscribed upstream hot */ }
+        }
+    }
+
     @Test
     fun `offline connectivity disables Calculate while preserving inputs`() = runTest {
         val onlineFlow = MutableStateFlow(true)
@@ -47,14 +63,19 @@ class PressureHeadViewModelTest {
             repository = FakeSolverRepository(),
             isOnline = onlineFlow,
         )
+        observeUiState(vm)
+
         vm.onHeightChanged("10.0")
-        assertTrue(vm.uiState.value.canCalculate)
+        advanceUntilIdle()
+        val initialState = vm.uiState.value
+        assertTrue(initialState.canCalculate)
 
         onlineFlow.value = false
         advanceUntilIdle()
-        assertFalse(vm.uiState.value.isOnline)
-        assertFalse(vm.uiState.value.canCalculate)
-        assertEquals("10.0", vm.uiState.value.heightInput)
+        val offlineState = vm.uiState.value
+        assertFalse(offlineState.isOnline)
+        assertFalse(offlineState.canCalculate)
+        assertEquals("10.0", offlineState.heightInput)
     }
 
     @Test
@@ -63,6 +84,8 @@ class PressureHeadViewModelTest {
             repository = FakeSolverRepository(),
             isOnline = MutableStateFlow(true),
         )
+        observeUiState(vm)
+
         val water = FluidDensityRowDto(
             id = "11111111-1111-4111-8111-111111111111",
             fluidName = "Water (Fresh)",
@@ -72,11 +95,15 @@ class PressureHeadViewModelTest {
             sourceStandard = "ASHRAE Fundamentals",
         )
         vm.onFluidSelected(water)
-        assertNotNull(vm.uiState.value.selectedFluid)
+        advanceUntilIdle()
+        val afterFluidSelect = vm.uiState.value
+        assertNotNull(afterFluidSelect.selectedFluid)
 
         vm.onTargetVariableSelected("rho")
-        assertNull(vm.uiState.value.selectedFluid)
-        assertEquals("kg/m^3", vm.uiState.value.outputUnit)
+        advanceUntilIdle()
+        val afterTargetSelect = vm.uiState.value
+        assertNull(afterTargetSelect.selectedFluid)
+        assertEquals("kg/m^3", afterTargetSelect.outputUnit)
     }
 
     @Test
@@ -86,20 +113,23 @@ class PressureHeadViewModelTest {
             repository = repo,
             isOnline = MutableStateFlow(true),
         )
+        observeUiState(vm)
+
         vm.onDensityChanged("998.2")
         vm.onHeightChanged("10.0")
+        advanceUntilIdle()
         vm.calculate()
         advanceUntilIdle()
 
-        assertNotNull(vm.uiState.value.lastResponse)
-        assertEquals(97.89, vm.uiState.value.lastResponse?.result?.value ?: 0.0, 0.01)
+        val finalState = vm.uiState.value
+        assertNotNull(finalState.lastResponse)
+        assertEquals(97.89, finalState.lastResponse?.result?.value ?: 0.0, 0.01)
         assertEquals(1, repo.savedCount)
     }
 
     private class FakeSolverRepository : EngiCalcRepository {
         var savedCount = 0
-
-        override fun observeFluidDensities(): Flow<List<FluidDensityRowDto>> = flowOf(
+        private val fluidDensities = MutableStateFlow(
             listOf(
                 FluidDensityRowDto(
                     id = "11111111-1111-4111-8111-111111111111",
@@ -111,6 +141,8 @@ class PressureHeadViewModelTest {
                 ),
             ),
         )
+
+        override fun observeFluidDensities(): Flow<List<FluidDensityRowDto>> = fluidDensities
 
         override suspend fun refreshFluidDensitiesIfOnline() = Unit
 

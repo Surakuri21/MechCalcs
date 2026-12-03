@@ -2,8 +2,8 @@ import { assertEquals } from "@std/assert";
 import { createTablesHandler, type TableRepository } from "./handler.ts";
 
 const mockRepo: TableRepository = {
-  async listManifest() {
-    return [
+  listManifest() {
+    return Promise.resolve([
       {
         slug: "fluid_densities",
         display_name: "Standard Fluid Densities",
@@ -18,11 +18,11 @@ const mockRepo: TableRepository = {
         max_pressure_kpa: null,
         updated_at: "2026-12-01T00:00:00Z",
       },
-    ];
+    ]);
   },
-  async getTableBySlug(slug: string) {
-    if (slug !== "fluid_densities") return null;
-    return {
+  getTableBySlug(slug: string) {
+    if (slug !== "fluid_densities") return Promise.resolve(null);
+    return Promise.resolve({
       metadata: {
         slug: "fluid_densities",
         display_name: "Standard Fluid Densities",
@@ -47,16 +47,17 @@ const mockRepo: TableRepository = {
           source_standard: "ASHRAE Fundamentals",
         },
       ],
-    };
+    });
   },
 };
 
-const authOk = async (_req: Request) => ({
-  userId: "user-123",
-  repo: mockRepo,
-});
+const authOk = (_req: Request) =>
+  Promise.resolve({
+    userId: "user-123",
+    repo: mockRepo,
+  });
 
-const authFail = async (_req: Request) => null;
+const authFail = (_req: Request) => Promise.resolve(null);
 
 Deno.test("tables: GET /v1/tables/manifest returns dataset_metadata array", async () => {
   const handler = createTablesHandler({ authenticate: authOk });

@@ -4,6 +4,8 @@ import com.scc.engicalc.data.local.CachedReferenceTableEntity
 import com.scc.engicalc.data.local.LocalCalculationLogEntity
 import com.scc.engicalc.data.local.PersistedSession
 import com.scc.engicalc.data.remote.FluidDensityRowDto
+import com.scc.engicalc.data.remote.InterpolateRequestDto
+import com.scc.engicalc.data.remote.InterpolateResponseDto
 import com.scc.engicalc.data.remote.SolveRequestDto
 import com.scc.engicalc.data.remote.SolveResponseDto
 import com.scc.engicalc.data.remote.TableDetailRawResponseDto
@@ -14,6 +16,11 @@ interface EngiCalcRepository {
     fun observeFluidDensities(): Flow<List<FluidDensityRowDto>>
     suspend fun refreshFluidDensitiesIfOnline()
     suspend fun solvePressureHead(request: SolveRequestDto): Result<SolveResponseDto>
+
+    /** Bounded 1D P–T lookup against the curated steam / refrigerant tables. */
+    suspend fun interpolate(
+        request: InterpolateRequestDto,
+    ): Result<InterpolateResponseDto> = Result.failure(UnsupportedOperationException())
 
     fun observeSession(): Flow<PersistedSession?> = emptyFlow()
     fun observeCachedTables(): Flow<List<CachedReferenceTableEntity>> = emptyFlow()

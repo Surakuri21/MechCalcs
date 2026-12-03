@@ -103,4 +103,5 @@ dependencies {
     testImplementation(libs.androidx.test.core.ktx)
     testImplementation(libs.androidx.room.testing)
     testImplementation(libs.ktor.client.mock)
+    testImplementation(libs.androidx.lifecycle.viewmodel.testing)
 }

@@ -5,10 +5,12 @@ import com.scc.engicalc.data.local.CachedReferenceTableEntity
 import com.scc.engicalc.data.local.LocalCalculationLogDao
 import com.scc.engicalc.data.local.LocalCalculationLogEntity
 import com.scc.engicalc.data.local.PersistedSession
-import com.scc.engicalc.data.local.SessionStore
+import com.scc.engicalc.data.local.SessionStorage
 import com.scc.engicalc.data.remote.EngiCalcApiClient
 import com.scc.engicalc.data.remote.EngiCalcApiException
 import com.scc.engicalc.data.remote.FluidDensityRowDto
+import com.scc.engicalc.data.remote.InterpolateRequestDto
+import com.scc.engicalc.data.remote.InterpolateResponseDto
 import com.scc.engicalc.data.remote.SolveRequestDto
 import com.scc.engicalc.data.remote.SolveResponseDto
 import com.scc.engicalc.data.remote.TableDetailRawResponseDto
@@ -25,7 +27,7 @@ class EngiCalcRepositoryImpl(
     private val api: EngiCalcApiClient,
     private val tableDao: CachedReferenceTableDao,
     private val logDao: LocalCalculationLogDao,
-    private val sessionStore: SessionStore,
+    private val sessionStore: SessionStorage,
     private val isOnline: StateFlow<Boolean>,
 ) : EngiCalcRepository {
 
@@ -150,6 +152,19 @@ class EngiCalcRepositoryImpl(
             )
             response
         }
+
+    override suspend fun interpolate(
+        request: InterpolateRequestDto,
+    ): Result<InterpolateResponseDto> = runCatching {
+        if (!isOnline.value) {
+            throw EngiCalcApiException(
+                httpStatus = 0,
+                errorCode = "OFFLINE",
+                message = "Internet required for verified table interpolation.",
+            )
+        }
+        withFreshAccessToken { token -> api.interpolate(token, request) }
+    }
 
     private suspend fun cacheTableDetail(detail: TableDetailRawResponseDto) {
         val rowsJson = json.encodeToString(

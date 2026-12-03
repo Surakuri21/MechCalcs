@@ -11,8 +11,12 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+// Robolectric 4.14.1 supports up to SDK 35; pin the test JVM to API 34 (Android 14)
+// while the app compiles/targets SDK 36.
 @RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
 class RoomCacheDaoTest {
     private lateinit var db: EngiCalcDatabase
 
